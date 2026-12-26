@@ -6,13 +6,15 @@ local Arcane = ns.Arcane
 -- from the player's own casts and procs come from the spell's mana cost, its cast
 -- time and, when the client shows one, the button glow. A missing glow proves nothing.
 
+ns.VERSION = C_AddOns.GetAddOnMetadata(addonName, "Version")
+
 ns.DEFAULTS = {
 	enabled = true, showDisplay = true, opacity = 1, showGlow = true, showRange = true,
 	showExtraRow = true, showRotationRow = false, clickIcon = true, showTooltips = false, useFire = true, powerStacks = 2,
 	usePower = true, usePom = true, useGem = true, useEvocation = true,
 	scale = 1, onlyInCombat = false, showNext = true, showCooldowns = true,
 	showStacks = true, showKeybinds = true, maxStacks = 4, wrathStacks = 2, cheapFiller = false,
-	showButtons = true, buttonScale = 1, showMinimap = true, minimapAngle = 215,
+	recordFights = true, showButtons = true, buttonScale = 1, showMinimap = true, minimapAngle = 215,
 }
 
 -- cooldown -> the setting that allows suggesting it
@@ -24,7 +26,8 @@ local FLAMESTRIKE_DURATION = 8
 local GCD = 1.5
 local QUEUE_WINDOW = 0.3 -- a press this close to the end of a channel no longer cuts it short
 local SPENT_DELAY = 1 -- the client keeps showing a proc for a moment after it is spent
-local LOG_LIMIT = 3000
+local LOG_LIMIT, LOG_KEEP = 12000, 9000 -- lines, trimmed between fights
+local PRECAST_WINDOW = 5
 
 local state = {
 	ids = ns.ids, ready = {}, poor = {}, time = {}, far = {}, cooldownLeft = {}, stacksLeft = 0, stacks = 0, heat = 0, barrage = false, pom = false,
@@ -249,6 +252,8 @@ function handlers.ADDON_LOADED(name)
 	-- 0.10.0 saved a default of 4 stacks, which simmed slightly worse than 2.
 	if MageCueDB.wrathRule == 2 and MageCueDB.wrathStacks == 4 then MageCueDB.wrathStacks = nil end
 	MageCueDB.wrathBlasts, MageCueDB.wrathRule = nil, 3
+	MageCueDB.logging = nil -- up to 0.10 recording had to be started by hand
+	MageCueDB.log = MageCueDB.log or {}
 	for k, v in pairs(ns.DEFAULTS) do
 		if MageCueDB[k] == nil then MageCueDB[k] = v end
 	end
@@ -258,6 +263,9 @@ function handlers.ADDON_LOADED(name)
 	events:RegisterEvent("SPELLS_CHANGED")
 	events:RegisterEvent("SPELL_UPDATE_COOLDOWN")
 	events:RegisterEvent("PLAYER_DEAD")
+	events:RegisterEvent("PLAYER_REGEN_DISABLED")
+	events:RegisterEvent("PLAYER_REGEN_ENABLED")
+	events:RegisterEvent("ENCOUNTER_START")
 	events:RegisterEvent("UI_ERROR_MESSAGE")
 	for _, e in ipairs({ "START", "STOP", "FAILED", "INTERRUPTED", "SUCCEEDED", "CHANNEL_START", "CHANNEL_STOP" }) do
 		events:RegisterUnitEvent("UNIT_SPELLCAST_" .. e, "player")
@@ -292,7 +300,20 @@ function handlers.UI_ERROR_MESSAGE(_, message)
 	ns.Log("error", plain(message))
 end
 
+function handlers.PLAYER_REGEN_DISABLED()
+	ns.StartRecording()
+end
+
+function handlers.PLAYER_REGEN_ENABLED()
+	ns.StopRecording()
+end
+
+function handlers.ENCOUNTER_START(_, name)
+	ns.Log("boss", plain(name) or "hidden")
+end
+
 function handlers.PLAYER_DEAD()
+	ns.Log("died", "")
 	stacks, powerEnd, casting = 0, 0, nil
 end
 
@@ -333,31 +354,73 @@ events:SetScript("OnEvent", function(_, event, ...)
 	handlers[event](...)
 end)
 
--- With /mcue log on, casts and every change in what the addon believes are saved,
--- so the tracking can be checked against a real fight afterwards.
+-- Every fight is recorded: casts, clicks, errors and each change in what the addon
+-- believes, so the tracking and the rotation can be checked afterwards. The game writes
+-- it to disk on /reload and on logout.
+local recording = false
+local lastSignals
+
 function ns.Log(kind, text)
+	if not recording then return end
 	local log = MageCueDB.log
-	if MageCueDB.logging and log and #log < LOG_LIMIT then
-		log[#log + 1] = ("%.2f %s %s"):format(GetTime(), kind, tostring(text))
+	log[#log + 1] = ("%.2f %s %s"):format(GetTime(), kind, tostring(text))
+end
+
+local function trimLog()
+	local log = MageCueDB.log
+	if #log <= LOG_LIMIT then return end
+	local kept = {}
+	for i = #log - LOG_KEEP + 1, #log do kept[#kept + 1] = log[i] end
+	MageCueDB.log = kept
+end
+
+function ns.StartRecording()
+	if not MageCueDB.recordFights then return end
+	trimLog()
+	recording, lastSignals = true, nil
+	local db = MageCueDB
+	ns.Log("fight", ("%s v=%s zone=%s on=%s click=%s fire=%s aoe=%s maxStacks=%d wrathStacks=%d"):format(
+		date("%Y-%m-%d %H:%M:%S"), ns.VERSION, plain(GetRealZoneText()) or "hidden", tostring(db.enabled), tostring(db.clickIcon),
+		tostring(db.useFire), tostring(state.aoe), db.maxStacks, db.wrathStacks))
+	-- The spell that starts a fight goes off just before it.
+	for key, at in pairs(castAt) do
+		local ago = GetTime() - at
+		if ago < PRECAST_WINDOW then ns.Log("precast", ("%s %.2f"):format(key, ago)) end
 	end
 end
 
-function ns.LogSpells()
-	for key in pairs(ns.SPELLS) do ns.Log("spell", key .. "=" .. tostring(ns.ids[key])) end
+-- The player's own damage by spell, from the game's damage meter. It is hidden in combat.
+local function logDamage()
+	if InCombatLockdown() or not C_DamageMeter or not C_DamageMeter.IsDamageMeterAvailable() then return end
+	local current = Enum.DamageMeterSessionType.Current
+	local source = C_DamageMeter.GetCombatSessionSourceFromType(current, Enum.DamageMeterType.DamageDone, UnitGUID("player"))
+	local spells = {}
+	for _, spell in ipairs(source and source.combatSpells or {}) do
+		local id, amount = plain(spell.spellID), plain(spell.totalAmount)
+		if id and amount then spells[#spells + 1] = ("%d=%d"):format(id, amount) end
+	end
+	recording = true
+	ns.Log("damage", ("seconds=%s %s"):format(tostring(plain(C_DamageMeter.GetSessionDurationSeconds(current))), table.concat(spells, " ")))
+	recording = false
 end
 
-local lastSignals
+function ns.StopRecording()
+	if not recording then return end
+	ns.Log("end", "")
+	recording = false
+	C_Timer.After(1, logDamage)
+end
+
 function ns.LogSignals(now, after, use, wait)
-	if not MageCueDB.logging then return end
+	if not recording then return end
 	local ids = ns.ids
 	local cooldowns = {}
 	for key in pairs(use) do cooldowns[#cooldowns + 1] = key end
 	table.sort(cooldowns)
-	local text = ("show=%s next=%s step=%s use=%s wait=%s ab=%d mb=%s heat=%d pom=%s | glowAM=%s glowPyro=%s costAB=%s costAM=%s timeAB=%s timePyro=%s combat=%s"):format(
+	local text = ("show=%s next=%s step=%s use=%s wait=%s ab=%d mb=%s heat=%d pom=%s | costAB=%s costAM=%s timeAB=%s timePyro=%s"):format(
 		tostring(now), tostring(after), tostring(state.step), table.concat(cooldowns, "+"), tostring(wait), state.stacks, tostring(state.barrage), state.heat, tostring(state.pom),
-		tostring(overlayed(ids.missiles)), tostring(overlayed(ids.pyro)),
 		tostring(manaCost(ids.blast)), tostring(manaCost(ids.missiles)),
-		tostring(castTime(ids.blast)), tostring(castTime(ids.pyro)), tostring(state.inCombat))
+		tostring(castTime(ids.blast)), tostring(castTime(ids.pyro)))
 	if text ~= lastSignals then
 		lastSignals = text
 		ns.Log("state", text)
@@ -365,7 +428,7 @@ function ns.LogSignals(now, after, use, wait)
 end
 
 function ns.PrintDebug()
-	if MageCueClickHolder then print("|cff69ccf0MageCue|r 0.10.1, clickable icon: " .. (MageCueClickHolder:IsVisible() and "ready" or "hidden, target an enemy first")) end
+	if MageCueClickHolder then print("|cff69ccf0MageCue|r " .. ns.VERSION .. ", clickable icon: " .. (MageCueClickHolder:IsVisible() and "ready" or "hidden, target an enemy first")) end
 	local s = ns.UpdateState()
 	local function line(label, value) print("|cff69ccf0MageCue|r " .. label .. ": " .. tostring(value)) end
 	line("Arcane Blast stacks", s.stacks)

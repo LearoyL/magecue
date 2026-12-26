@@ -34,8 +34,12 @@ Left-click the minimap button to turn MageCue on or off. Right-click it for sett
 | `/mcue burn` | Switches burn mode |
 | `/mcue nofire` | Switches fire spells on or off |
 | `/mcue reset` | Resets positions |
-| `/mcue log` | Starts or stops recording a fight |
+| `/mcue log` | Turns fight recording on or off |
 | `/mcue debug` | Prints what MageCue sees right now |
+
+## Fight recordings
+
+MageCue records every fight: your casts and clicks, what it suggested, and your damage by spell. The game writes them to `WTF\Account\<account>\SavedVariables\MageCue.lua` when you `/reload` or log out. Only recent fights are kept.
 
 ## What is in here
 

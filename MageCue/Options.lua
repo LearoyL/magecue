@@ -21,16 +21,6 @@ local function refresh()
 	ns.UpdateMinimapButton()
 end
 
-local function setRecording(on)
-	MageCueDB.logging = on
-	if on then
-		MageCueDB.log = {}
-		ns.LogSpells()
-	end
-	say(on and "recording. Fight something, then stop the recording and reload."
-		or "recording stopped. Type /reload to save it.")
-end
-
 local function resetPositions()
 	for _, key in ipairs({ "point", "x", "y", "barPoint", "barX", "barY" }) do MageCueDB[key] = nil end
 	MageCueDB.minimapAngle = ns.DEFAULTS.minimapAngle
@@ -159,12 +149,8 @@ function ns.CreateOptions()
 	checkbox("useEvocation", "Suggest Evocation", "When you can't afford Arcane Blast and have no mana gem ready.")
 
 	header("Testing")
-	switch("logging", "Record fights", "Saves what MageCue saw and suggested, so mistakes can be found. Starting clears the last recording.",
-		function() return MageCueDB.logging or false end, setRecording)
-	button("Save recording", "Reload", "Stops the recording and reloads the game's interface, which writes the recording to disk.", function()
-		MageCueDB.logging = false
-		ReloadUI()
-	end)
+	checkbox("recordFights", "Record fights", "Saves your casts and clicks and what MageCue suggested in every fight, so mistakes can be found. The oldest fights are dropped.")
+	button("Save recordings", "Reload", "The game writes recordings to disk when you reload or log out. This reloads now.", ReloadUI)
 	button("Current readings", "Print to chat", "Lists your stacks, procs and spells as MageCue sees them right now.", ns.PrintDebug)
 
 	Settings.RegisterAddOnCategory(category)
@@ -184,8 +170,9 @@ local commands = {
 		say(ns.state.unlocked and "drag things where you want them, then type /mcue lock again" or "locked")
 	end,
 	log = function()
-		setRecording(not MageCueDB.logging)
-		notify("logging")
+		MageCueDB.recordFights = not MageCueDB.recordFights
+		notify("recordFights")
+		say("fight recording " .. (MageCueDB.recordFights and "on" or "off"))
 	end,
 }
 
