@@ -1,0 +1,17 @@
+<Bindings>
+	<Binding name="MAGECUE_TOGGLE_OVERLAY" category="ADDONS">
+		MageCue_ToggleOverlay()
+	</Binding>
+	<Binding name="MAGECUE_TOGGLE_AOE" category="ADDONS">
+		MageCue_ToggleAoE()
+	</Binding>
+	<Binding name="MAGECUE_TOGGLE_BURN" category="ADDONS">
+		MageCue_ToggleBurn()
+	</Binding>
+	<Binding name="MAGECUE_TOGGLE_FIRE" category="ADDONS">
+		MageCue_ToggleFire()
+	</Binding>
+	<Binding name="CLICK MageCueClickButton:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK MageCueClickButton:RightButton" category="ADDONS"/>
+	<Binding name="CLICK MageCueClickButton:Pyro" category="ADDONS"/>
+</Bindings>

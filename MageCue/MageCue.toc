@@ -1,0 +1,17 @@
+## Interface: 16001
+## Title: MageCue
+## Notes: Shows the next button to press on your arcane mage. It never presses anything for you.
+## Author: Learoy
+## Version: 0.10.1
+## SavedVariables: MageCueDB
+## AddonCompartmentFunc: MageCue_OnCompartmentClick
+## IconTexture: Interface\AddOns\MageCue\Media\addon_icon.tga
+## Category: Combat
+
+Spells.lua
+Arcane.lua
+State.lua
+Display.lua
+Buttons.lua
+Minimap.lua
+Options.lua
