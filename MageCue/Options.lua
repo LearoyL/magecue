@@ -121,6 +121,7 @@ function ns.CreateOptions()
 	checkbox("showStacks", "Show Arcane Blast stacks")
 	checkbox("showKeybinds", "Show key bindings", "Also applies to the clickable buttons.")
 	checkbox("showGlow", "Glow on procs", "Glows for Missile Barrage and for Pyroblast at 3 Heating Up stacks.")
+	checkbox("showBusy", "Show the global cooldown", "The big icon clears and its border fills up until you can press the next spell. Also runs while you cast.")
 	checkbox("showRange", "Warn when out of range", "Turns the icon red when your target is too far away.")
 
 	header("Clickable buttons")

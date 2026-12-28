@@ -129,6 +129,41 @@ function ns.ApplyLayout()
 	root.mover:SetShown(movable)
 end
 
+-- One of the two sweeps on the big icon. The artwork is twice the icon size, like the rest.
+local function addSweep(parent, size, file, filling, r, g, b, a)
+	local sweep = CreateFrame("Cooldown", nil, parent, "CooldownFrameTemplate")
+	sweep:ClearAllPoints()
+	sweep:SetPoint("CENTER")
+	sweep:SetSize(size * 2, size * 2)
+	sweep:SetSwipeTexture(MEDIA .. file .. ".tga", r, g, b, a)
+	sweep:SetReverse(filling)
+	sweep:SetDrawEdge(false)
+	sweep:SetDrawBling(false)
+	sweep:SetHideCountdownNumbers(true)
+	sweep.noCooldownCount = true -- keeps cooldown text addons from putting numbers on it
+	return sweep
+end
+
+-- Shows how long until the spell can be pressed: the rest of the current cast or channel,
+-- or else of the global cooldown. The length of a cooldown is secret in combat, so it goes
+-- straight from the game to the sweep. Whether there is one is not secret.
+local function showBusy(spellID)
+	local start, finish = ns.CastTimes()
+	local cooldown = spellID and C_Spell.GetSpellCooldown(spellID)
+	local busy = MageCueDB.showBusy and (start ~= nil or cooldown ~= nil and cooldown.isActive)
+	local duration = busy and not start and C_Spell.GetSpellCooldownDuration(spellID)
+	for _, sweep in ipairs(main.sweeps) do
+		if busy and start then
+			sweep:SetCooldown(start, finish - start)
+		elseif duration then
+			sweep:SetCooldownFromDurationObject(duration)
+		else
+			sweep:Clear()
+		end
+	end
+	main.inlay:SetAlpha(busy and 0.3 or 1)
+end
+
 local function hasTarget()
 	return UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target")
 end
@@ -152,6 +187,7 @@ local function update()
 	main:SetShown(now ~= nil)
 	main:SetAlpha(wait and 0.35 or 1)
 	setSpell(main, now, db.showKeybinds, click)
+	showBusy(now)
 	local inRange = now and target and C_Spell.IsSpellInRange(now, "target")
 	local blocked = db.showRange and inRange == false
 	local shade = blocked and 0.6 or 1
@@ -220,7 +256,15 @@ function ns.CreateDisplay()
 	main = createIcon(root.content, 64, COLORS.arcane, "icon_proc", COLORS.proc, 26, -38)
 	main:SetPoint("CENTER", 0, 20)
 	main.key:SetFont(MEDIA .. "BarlowCondensed-Bold.ttf", 26, "")
-	main.plate = main:CreateTexture(nil, "OVERLAY", nil, -1)
+	main.sweeps = {
+		addSweep(main, 64, "icon_mask", false, 0, 0, 0, 0.7),
+		addSweep(main, 64, "icon_sweep", true, unpack(COLORS.arcane)),
+	}
+	local labels = CreateFrame("Frame", nil, main) -- keeps the key above the sweeps
+	labels:SetAllPoints()
+	labels:SetFrameLevel(main:GetFrameLevel() + 5)
+	main.key:SetParent(labels)
+	main.plate = labels:CreateTexture(nil, "OVERLAY", nil, -1)
 	main.plate:SetSize(56, 28)
 	main.plate:SetPoint("CENTER", 0, -38)
 	main.plate:SetTexture(MEDIA .. "key_plate.tga")

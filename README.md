@@ -22,6 +22,8 @@ The icon says which click to use.
 | Ctrl + left | Arcane Explosion |
 | Ctrl + right | Flamestrike |
 
+The icon is dark during a cast or the global cooldown. It clears and its border fills up until the next press counts.
+
 Left-click the minimap button to turn MageCue on or off. Right-click it for settings.
 
 ## Commands

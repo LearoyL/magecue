@@ -14,7 +14,7 @@ ns.DEFAULTS = {
 	usePower = true, usePom = true, useGem = true, useEvocation = true,
 	scale = 1, onlyInCombat = false, showNext = true, showCooldowns = true,
 	showStacks = true, showKeybinds = true, maxStacks = 4, wrathStacks = 2, cheapFiller = false,
-	recordFights = true, showButtons = true, buttonScale = 1, showMinimap = true, minimapAngle = 215,
+	recordFights = true, showBusy = true, showButtons = true, buttonScale = 1, showMinimap = true, minimapAngle = 215,
 }
 
 -- cooldown -> the setting that allows suggesting it
@@ -45,6 +45,7 @@ local powerEnd, flamestrikeEnd = 0, 0
 local castAt = {} -- when each spell last went off
 local blastBaseCost, pyroBaseTime
 local heatSpent, barrageSpent = 0, 0
+local boss -- name of the boss being fought
 local casting -- key of the spell being cast or channeled
 
 local function plain(value)
@@ -217,6 +218,15 @@ local function secondsLeft(info)
 	return endTime and math.max(endTime / 1000 - GetTime(), 0) or 0
 end
 
+-- When the current cast or channel started and when it ends, or nil.
+function ns.CastTimes()
+	for _, info in ipairs({ UnitCastingInfo, UnitChannelInfo }) do
+		local _, _, _, start, finish = info("player")
+		start, finish = plain(start), plain(finish)
+		if start and finish then return start / 1000, finish / 1000 end
+	end
+end
+
 -- Returns the spell to press now, the likely one after it, the cooldowns to use, and
 -- whether to wait because pressing now would cut a channel short, and which click to use.
 function ns.Recommend()
@@ -266,6 +276,7 @@ function handlers.ADDON_LOADED(name)
 	events:RegisterEvent("PLAYER_REGEN_DISABLED")
 	events:RegisterEvent("PLAYER_REGEN_ENABLED")
 	events:RegisterEvent("ENCOUNTER_START")
+	events:RegisterEvent("ENCOUNTER_END")
 	events:RegisterEvent("UI_ERROR_MESSAGE")
 	for _, e in ipairs({ "START", "STOP", "FAILED", "INTERRUPTED", "SUCCEEDED", "CHANNEL_START", "CHANNEL_STOP" }) do
 		events:RegisterUnitEvent("UNIT_SPELLCAST_" .. e, "player")
@@ -309,7 +320,12 @@ function handlers.PLAYER_REGEN_ENABLED()
 end
 
 function handlers.ENCOUNTER_START(_, name)
-	ns.Log("boss", plain(name) or "hidden")
+	boss = plain(name) or "hidden"
+	ns.Log("boss", boss)
+end
+
+function handlers.ENCOUNTER_END()
+	boss = nil
 end
 
 function handlers.PLAYER_DEAD()
@@ -319,6 +335,7 @@ end
 
 function handlers.UNIT_SPELLCAST_START(_, _, spellID)
 	casting = keyFromSpellID(spellID)
+	ns.Log("start", casting or plain(spellID) or "hidden")
 end
 handlers.UNIT_SPELLCAST_CHANNEL_START = function(_, _, spellID)
 	-- The proc is spent when the channel starts, so there is nothing left to apply.
@@ -382,6 +399,7 @@ function ns.StartRecording()
 	ns.Log("fight", ("%s v=%s zone=%s on=%s click=%s fire=%s aoe=%s maxStacks=%d wrathStacks=%d"):format(
 		date("%Y-%m-%d %H:%M:%S"), ns.VERSION, plain(GetRealZoneText()) or "hidden", tostring(db.enabled), tostring(db.clickIcon),
 		tostring(db.useFire), tostring(state.aoe), db.maxStacks, db.wrathStacks))
+	if boss then ns.Log("boss", boss) end -- a boss pull can come just before combat
 	-- The spell that starts a fight goes off just before it.
 	for key, at in pairs(castAt) do
 		local ago = GetTime() - at
