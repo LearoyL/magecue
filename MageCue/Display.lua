@@ -135,7 +135,8 @@ local function addSweep(parent, size, file, filling, r, g, b, a)
 	sweep:ClearAllPoints()
 	sweep:SetPoint("CENTER")
 	sweep:SetSize(size * 2, size * 2)
-	sweep:SetSwipeTexture(MEDIA .. file .. ".tga", r, g, b, a)
+	sweep:SetSwipeTexture(MEDIA .. file .. ".tga")
+	sweep:SetSwipeColor(r, g, b, a)
 	sweep:SetReverse(filling)
 	sweep:SetDrawEdge(false)
 	sweep:SetDrawBling(false)
@@ -187,7 +188,7 @@ local function update()
 	main:SetShown(now ~= nil)
 	main:SetAlpha(wait and 0.35 or 1)
 	setSpell(main, now, db.showKeybinds, click)
-	showBusy(now)
+	if not ns.Try(showBusy, now) then main.sweeps = {} end
 	local inRange = now and target and C_Spell.IsSpellInRange(now, "target")
 	local blocked = db.showRange and inRange == false
 	local shade = blocked and 0.6 or 1
@@ -256,10 +257,14 @@ function ns.CreateDisplay()
 	main = createIcon(root.content, 64, COLORS.arcane, "icon_proc", COLORS.proc, 26, -38)
 	main:SetPoint("CENTER", 0, 20)
 	main.key:SetFont(MEDIA .. "BarlowCondensed-Bold.ttf", 26, "")
-	main.sweeps = {
-		addSweep(main, 64, "icon_mask", false, 0, 0, 0, 0.7),
-		addSweep(main, 64, "icon_sweep", true, unpack(COLORS.arcane)),
-	}
+	main.sweeps = {}
+	ns.Try(function()
+		local r, g, b = unpack(COLORS.arcane)
+		main.sweeps = {
+			addSweep(main, 64, "icon_mask", false, 0, 0, 0, 0.7),
+			addSweep(main, 64, "icon_sweep", true, r, g, b, 1),
+		}
+	end)
 	local labels = CreateFrame("Frame", nil, main) -- keeps the key above the sweeps
 	labels:SetAllPoints()
 	labels:SetFrameLevel(main:GetFrameLevel() + 5)

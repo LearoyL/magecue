@@ -253,6 +253,15 @@ local events = CreateFrame("Frame")
 ns.events = events
 events:RegisterEvent("ADDON_LOADED")
 
+-- Calls the function and returns whether it worked. The last error is saved with the
+-- settings, because the game may not show it.
+function ns.Try(func, ...)
+	return xpcall(func, function(message)
+		MageCueDB.lastError = ("%s v=%s %s"):format(date("%Y-%m-%d %H:%M:%S"), ns.VERSION, tostring(message))
+		geterrorhandler()(message)
+	end, ...)
+end
+
 local handlers = {}
 
 function handlers.ADDON_LOADED(name)
@@ -285,11 +294,12 @@ end
 
 function handlers.PLAYER_LOGIN()
 	ns.ResolveSpells()
-	ns.CreateDisplay()
-	ns.CreateButtons()
-	ns.CreateClickIcon()
-	ns.CreateMinimapButton()
-	ns.CreateOptions()
+	-- One broken part must not keep the others from loading.
+	ns.Try(ns.CreateDisplay)
+	ns.Try(ns.CreateButtons)
+	ns.Try(ns.CreateClickIcon)
+	ns.Try(ns.CreateMinimapButton)
+	ns.Try(ns.CreateOptions)
 end
 
 function handlers.SPELLS_CHANGED()
