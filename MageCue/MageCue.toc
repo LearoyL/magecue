@@ -2,7 +2,7 @@
 ## Title: MageCue
 ## Notes: Shows the next button to press on your arcane mage. It never presses anything for you.
 ## Author: Learoy
-## Version: 0.12.1
+## Version: 0.12.2
 ## SavedVariables: MageCueDB
 ## AddonCompartmentFunc: MageCue_OnCompartmentClick
 ## IconTexture: Interface\AddOns\MageCue\Media\addon_icon.tga
