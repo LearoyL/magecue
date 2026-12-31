@@ -1,0 +1,63 @@
+name: CurseForge
+
+# Publishes a new MageCue version on CurseForge when main gets a new
+# "## Version:" in MageCue.toc. A version that already has a GitHub release
+# is never uploaded twice. Those runs, and pull
+# requests, only check that the token still works.
+
+on:
+  push:
+    branches: [main]
+    paths: [MageCue/**, CHANGELOG.md, .github/**]
+  pull_request:
+    paths: [MageCue/**, CHANGELOG.md, .github/**]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: curseforge-${{ github.ref }}
+
+jobs:
+  curseforge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build the zip
+        id: build
+        run: .github/curseforge.sh build
+
+      # Pull requests from forks get no secrets, so they stop after the build.
+      - name: Decide between a check and an upload
+        id: plan
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          released=$(gh release list --limit 200 --json tagName --jq '.[].tagName')
+          mode=upload
+          if [ "$GITHUB_REF" != refs/heads/main ]; then mode=check; fi
+          # 0.12.2 was uploaded by hand, before this workflow existed.
+          if [ "$VERSION" = 0.12.2 ]; then mode=check; fi
+          if grep -qxF "v$VERSION" <<< "$released"; then mode=check; fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "MageCue $VERSION: $mode"
+
+      - name: Check the token, and upload if the version is new
+        if: steps.plan.outputs.mode
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          MODE: ${{ steps.plan.outputs.mode }}
+        run: .github/curseforge.sh "$MODE"
+
+      - name: Record the version as a GitHub release
+        if: steps.plan.outputs.mode == 'upload'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          gh release create "v$VERSION" "dist/MageCue-$VERSION.zip" \
+            --target "$GITHUB_SHA" --title "MageCue $VERSION" --notes-file dist/changelog.md
