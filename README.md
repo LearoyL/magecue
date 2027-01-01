@@ -43,6 +43,14 @@ Left-click the minimap button to turn MageCue on or off. Right-click it for sett
 
 MageCue records every fight: your casts and clicks, what it suggested, and your damage by spell. The game writes them to `WTF\Account\<account>\SavedVariables\MageCue.lua` when you `/reload` or log out. Only recent fights are kept.
 
+## Releasing a version
+
+1. Raise `## Version:` in `MageCue/MageCue.toc`.
+2. Add a section for that version to `CHANGELOG.md`. Players see it on CurseForge.
+3. Push to `main`.
+
+GitHub then uploads the version to [CurseForge](https://authors.curseforge.com/#/projects/1921703/files) as a Release and adds it to this repository's releases. A version is uploaded once. The upload needs a CurseForge API token, saved as the repository secret `CF_API_TOKEN`.
+
 ## What is in here
 
 - `MageCue/`: the addon, ready to copy into the game
